@@ -3,7 +3,7 @@
 
 description="
 What is new:
-Hack-a-vision API call amends
+Fix for bad custom_sid provider data - that should never happen
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity

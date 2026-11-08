@@ -67,6 +67,38 @@ hdr = {
     'User-Agent': str(cfg.useragent.value)
 }
 
+
+def normalize_custom_sid(custom_sid):
+    """Return a valid seven-field DVB service reference or an empty string."""
+    try:
+        string_types = (basestring,)
+    except NameError:
+        string_types = (str,)
+
+    if not isinstance(custom_sid, string_types):
+        return ""
+
+    custom_sid = custom_sid.strip()
+    if not custom_sid or custom_sid.lower() in {"0", "none", "null"}:
+        return ""
+
+    if custom_sid.startswith(":0"):
+        custom_sid = "1" + custom_sid
+    elif custom_sid[0].isdigit():
+        custom_sid = "1" + custom_sid[1:]
+
+    parts = custom_sid.split(":")[:7]
+    if len(parts) != 7 or any(not part for part in parts):
+        return ""
+
+    try:
+        for part in parts:
+            int(part, 16)
+    except ValueError:
+        return ""
+
+    return ":".join(parts)
+
 if pythonVer == 3:
     superscript_to_normal = str.maketrans(
         '⁰¹²³⁴⁵⁶⁷⁸⁹ᵃᵇᶜᵈᵉᶠᵍʰⁱʲᵏˡᵐⁿᵒᵖʳˢᵗᵘᵛʷˣʸᶻ'
@@ -560,7 +592,7 @@ class XStreamity_Live_Categories(Screen):
                     if index == 3:
                         glob.active_playlist["data"]["series_categories"] = response
                     if index == 4:
-                        glob.active_playlist["data"]["customsids"] = any(item.get("custom_sid", False) for item in response if "custom_sid" in item)
+                        glob.active_playlist["data"]["customsids"] = any(normalize_custom_sid(item.get("custom_sid")) for item in response)
 
         else:
             for url in self.url_list:
@@ -580,7 +612,7 @@ class XStreamity_Live_Categories(Screen):
                     if index == 3:
                         glob.active_playlist["data"]["series_categories"] = response
                     if index == 4:
-                        glob.active_playlist["data"]["customsids"] = any(item.get("custom_sid", False) for item in response if "custom_sid" in item)
+                        glob.active_playlist["data"]["customsids"] = any(normalize_custom_sid(item.get("custom_sid")) for item in response)
 
         glob.active_playlist["data"]["live_streams"] = []
         self.writeJsonFile()
@@ -747,16 +779,9 @@ class XStreamity_Live_Categories(Screen):
 
                 service_ref = "1:0:1:" + str(format(bouquet_id1, "x")) + ":" + str(format(bouquet_id2, "x")) + ":" + str(format(self.unique_ref, "x")) + ":0:0:0:0:http%3a//example.m3u8"
 
-                custom_sid = str(channel.get("custom_sid", ""))
-                if custom_sid and custom_sid not in {"null", "None", "0"}:
-                    if channel["custom_sid"][0].isdigit():
-                        channel["custom_sid"] = "1" + channel["custom_sid"][1:]
-
-                    elif str(channel["custom_sid"]).startswith(":0"):
-                        channel["custom_sid"] = "1" + channel["custom_sid"]
-
-                    service_ref = str(":".join(channel["custom_sid"].split(":")[:7])) + ":0:0:0:http%3a//example.m3u8"
-                    custom_sid = channel["custom_sid"]
+                custom_sid = normalize_custom_sid(channel.get("custom_sid"))
+                if custom_sid:
+                    service_ref = custom_sid + ":0:0:0:http%3a//example.m3u8"
 
                 next_url = "{}/live/{}/{}/{}.{}".format(self.host, self.username, self.password, stream_id, self.output)
 
@@ -2304,15 +2329,9 @@ class XStreamity_Live_Categories(Screen):
 
                 service_ref = "1:0:1:" + str(format(bouquet_id1, "x")) + ":" + str(format(bouquet_id2, "x")) + ":" + str(format(self.unique_ref, "x")) + ":0:0:0:0:http%3a//example.m3u8"
 
-                custom_sid = str(channel.get("custom_sid", ""))
-                if custom_sid and custom_sid not in {"null", "None", "0"}:
-                    if channel["custom_sid"][0].isdigit():
-                        channel["custom_sid"] = "1" + channel["custom_sid"][1:]
-
-                    elif str(channel["custom_sid"]).startswith(":0"):
-                        channel["custom_sid"] = "1" + channel["custom_sid"]
-
-                    service_ref = str(":".join(channel["custom_sid"].split(":")[:7])) + ":0:0:0:http%3a//example.m3u8"
+                custom_sid = normalize_custom_sid(channel.get("custom_sid"))
+                if custom_sid:
+                    service_ref = custom_sid + ":0:0:0:http%3a//example.m3u8"
 
                 self.xmltv_channel_list[i]["serviceref"] = str(service_ref)
                 name = self.xmltv_channel_list[i]["name"]
