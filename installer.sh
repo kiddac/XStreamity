@@ -3,7 +3,7 @@
 
 description="
 What is new:
-Fix for bad custom_sid provider data - that should never happen
+Meta data for downloads corrected if description was multiple lines which would break the meta data and prevent the file from playing.
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity

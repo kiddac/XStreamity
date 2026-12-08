@@ -761,6 +761,8 @@ class XStreamity_DownloadManager(Screen):
             if os.path.exists(filename):
                 filesize = os.path.getsize(filename)
 
+            filmdescription = ", ".join(line.strip() for line in filmdescription.splitlines() if line.strip())
+
             with open(meta_path, "w") as f:
                 f.write("%s:%s\n" % (serviceref.toString(), filmchannel))
                 f.write("%s\n" % filmtitle)
