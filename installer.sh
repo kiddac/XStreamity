@@ -3,7 +3,7 @@
 
 description="
 What is new:
-Meta data for downloads corrected if description was multiple lines which would break the meta data and prevent the file from playing.
+Dependencies file update
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity
