@@ -3145,6 +3145,20 @@ class XStreamity_Series_Categories(Screen):
             self.loadDefaultLogo()
             self.loadDefaultBackdrop()
 
+    def refreshHidden(self, data=None):
+        # Update flags in place: reloading would discard the temporary sort/filter.
+        settings = {1: ('serieshidden', 3), 2: ('seriestitleshidden', 13),
+                    3: ('seriesseasonshidden', 13), 4: ('seriesepisodeshidden', 13)}
+        list_key, hidden_index = settings[self.level]
+        hidden_ids = set(str(value) for value in
+                         glob.active_playlist["player_info"].get(list_key, []))
+        rows = getattr(self, "list%d" % self.level)
+        if self.level == 1:
+            rows = self.prelist + rows
+        for row in rows:
+            row[hidden_index] = str(row[2]) in hidden_ids
+        self.buildLists()
+
     def showHiddenList(self):
         if debugs:
             print("*** showHiddenList ***")
@@ -3154,13 +3168,13 @@ class XStreamity_Series_Categories(Screen):
 
             if self["main_list"].getCurrent():
                 if self.level == 1:
-                    self.session.openWithCallback(self.setIndex, hidden.XStreamity_HiddenCategories, "series", self.prelist + self.list1, self.level)
+                    self.session.openWithCallback(self.refreshHidden, hidden.XStreamity_HiddenCategories, "series", self.prelist + self.list1, self.level)
                 elif self.level == 2 and self.chosen_category != "favourites":
-                    self.session.openWithCallback(self.setIndex, hidden.XStreamity_HiddenCategories, "series", self.list2, self.level)
+                    self.session.openWithCallback(self.refreshHidden, hidden.XStreamity_HiddenCategories, "series", self.list2, self.level)
                 elif self.level == 3 and self.chosen_category != "favourites":
-                    self.session.openWithCallback(self.setIndex, hidden.XStreamity_HiddenCategories, "series", self.list3, self.level)
+                    self.session.openWithCallback(self.refreshHidden, hidden.XStreamity_HiddenCategories, "series", self.list3, self.level)
                 elif self.level == 4 and self.chosen_category != "favourites":
-                    self.session.openWithCallback(self.setIndex, hidden.XStreamity_HiddenCategories, "series", self.list4, self.level)
+                    self.session.openWithCallback(self.refreshHidden, hidden.XStreamity_HiddenCategories, "series", self.list4, self.level)
 
     def clearWatched(self):
         if debugs:
@@ -3206,29 +3220,35 @@ class XStreamity_Series_Categories(Screen):
         if self.chosen_category == "favourites" and not self.level == 2:
             return
 
-        current_index = self["main_list"].getIndex()
         favExists = False
         favStream_id = None
 
         if self.level == 2:
             series_id = str(self["main_list"].getCurrent()[4])
-            current_index = self["main_list"].getIndex()
 
         elif self.level == 3:
-            current_index = self["main_list"].getCurrent()[17]
             series_id = str(self["main_list"].getCurrent()[18])
 
         elif self.level == 4:
-            current_index = self["main_list"].getCurrent()[19]
             series_id = str(self["main_list"].getCurrent()[20])
 
-        self.list2[current_index][16] = not self.list2[current_index][16]
+        else:
+            return
+
+        # Seasons/episodes carry the parent series ID, not a reliable row position.
+        current_index = next((index for index, item in enumerate(self.list2)
+                              if str(item[2]) == series_id), None)
+        if current_index is None:
+            return
 
         for fav in glob.active_playlist["player_info"]["seriesfavourites"]:
             if str(series_id) == str(fav["series_id"]):
                 favExists = True
                 favStream_id = str(fav["series_id"])
                 break
+
+        # At season/episode level an existing favourite is left unchanged.
+        self.list2[current_index][16] = not favExists or self.level != 2
 
         # remove for glob favourites
 

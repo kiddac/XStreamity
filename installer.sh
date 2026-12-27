@@ -3,7 +3,8 @@
 
 description="
 What is new:
-Dependencies file update
+Fixed an issue with favourites saving the wrong stream if sorting and hiding had been applied
+Fixed an issue with hiding vod and series not refreshing the lists on return
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity
@@ -21,6 +22,7 @@ if [ "$CURRENT_YEAR" -lt 2024 ] 2>/dev/null; then
     echo "HTTPS certificate validation may fail."
 fi
 rm -rf "$TMPDIR"
+mkdir -p "$TMPDIR"
 mkdir -p "$TMPDIR"
 cd "$TMPDIR" || exit 1
 

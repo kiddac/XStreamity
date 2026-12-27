@@ -2700,6 +2700,19 @@ class XStreamity_Vod_Categories(Screen):
             self.loadDefaultLogo()
             self.loadDefaultBackdrop()
 
+    def refreshHidden(self, data=None):
+        # Update flags in place: reloading would discard the temporary sort/filter.
+        settings = {1: ('vodhidden', 3), 2: ('vodstreamshidden', 10)}
+        list_key, hidden_index = settings[self.level]
+        hidden_ids = set(str(value) for value in
+                         glob.active_playlist["player_info"].get(list_key, []))
+        rows = getattr(self, "list%d" % self.level)
+        if self.level == 1:
+            rows = self.prelist + rows
+        for row in rows:
+            row[hidden_index] = str(row[2]) in hidden_ids
+        self.buildLists()
+
     def showHiddenList(self):
         if debugs:
             print("*** showHiddenList ***")
@@ -2708,7 +2721,7 @@ class XStreamity_Vod_Categories(Screen):
             from . import hidden
             current_list = self.prelist + self.list1 if self.level == 1 else self.list2
             if self.level == 1 or (self.level == 2 and self.chosen_category != "favourites" and self.chosen_category != "recents"):
-                self.session.openWithCallback(self.setIndex, hidden.XStreamity_HiddenCategories, "vod", current_list, self.level)
+                self.session.openWithCallback(self.refreshHidden, hidden.XStreamity_HiddenCategories, "vod", current_list, self.level)
 
     def clearWatched(self):
         if debugs:
@@ -2750,20 +2763,22 @@ class XStreamity_Vod_Categories(Screen):
         if not self["main_list"].getCurrent():
             return
 
-        current_index = self["main_list"].getIndex()
+        selected_id = str(self["main_list"].getCurrent()[4])
+        # Displayed rows can exclude hidden items; resolve the backing row by ID.
+        current_index = next((index for index, item in enumerate(self.list2)
+                              if str(item[2]) == selected_id), None)
+        if current_index is None:
+            return
         favExists = False
         favStream_id = ""
 
         for fav in glob.active_playlist["player_info"]["vodfavourites"]:
-            if self["main_list"].getCurrent()[4] == fav["stream_id"]:
+            if selected_id == str(fav["stream_id"]):
                 favExists = True
                 favStream_id = fav["stream_id"]
                 break
 
-        try:
-            self.list2[current_index][7] = not self.list2[current_index][7]
-        except:
-            pass
+        self.list2[current_index][7] = not favExists
 
         if favExists:
             glob.active_playlist["player_info"]["vodfavourites"] = [x for x in glob.active_playlist["player_info"]["vodfavourites"] if str(x["stream_id"]) != str(favStream_id)]

@@ -1227,12 +1227,25 @@ class XStreamity_Catchup_Categories(Screen):
 
                 self.createSetup()
 
+    def refreshHidden(self, data=None):
+        # Update flags in place: reloading would discard the temporary sort/filter.
+        settings = {1: ('catchuphidden', 3), 2: ('catchupchannelshidden', 13)}
+        list_key, hidden_index = settings[self.level]
+        hidden_ids = set(str(value) for value in
+                         glob.active_playlist["player_info"].get(list_key, []))
+        rows = getattr(self, "list%d" % self.level)
+        if self.level == 1:
+            rows = self.prelist + rows
+        for row in rows:
+            row[hidden_index] = str(row[2]) in hidden_ids
+        self.buildLists()
+
     def showHiddenList(self):
         if self["key_menu"].getText():
             current_list = self.prelist + self.list1 if self.level == 1 else self.list2
             if current_list and self["main_list"].getCurrent():
                 from . import hidden
-                self.session.openWithCallback(self.createSetup, hidden.XStreamity_HiddenCategories, "catchup", current_list, self.level)
+                self.session.openWithCallback(self.refreshHidden, hidden.XStreamity_HiddenCategories, "catchup", current_list, self.level)
 
     def hideEPG(self):
         self["picon"].hide()
