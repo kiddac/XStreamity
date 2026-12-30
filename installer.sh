@@ -3,8 +3,7 @@
 
 description="
 What is new:
-Fixed an issue with favourites saving the wrong stream if sorting and hiding had been applied
-Fixed an issue with hiding vod and series not refreshing the lists on return
+Fixed an issue with recently watched saving the wrong stream if sorting and hiding had been applied
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity

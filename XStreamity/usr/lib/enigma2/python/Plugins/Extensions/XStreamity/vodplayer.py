@@ -488,12 +488,20 @@ class XStreamity_VodPlayer(
     def addRecentVodList(self):
         # print("**** addrecentvodlist ***")
         playlists_json = cfg.playlists_json.value
-        name = glob.originalChannelList2[glob.currentchannellistindex][1]
-        stream_id = glob.originalChannelList2[glob.currentchannellistindex][2]
-        stream_icon = glob.originalChannelList2[glob.currentchannellistindex][3]
-        added = glob.originalChannelList2[glob.currentchannellistindex][4]
-        rating = glob.originalChannelList2[glob.currentchannellistindex][5]
-        container_extension = glob.originalChannelList2[glob.currentchannellistindex][8]
+        stream_id = self.stream_id
+
+        channel = next(
+            (item for item in glob.originalChannelList2 if str(item[2]) == str(stream_id)),
+            None
+        )
+        if not channel:
+            return
+
+        name = channel[1]
+        stream_icon = channel[3]
+        added = channel[4]
+        rating = channel[5]
+        container_extension = channel[8]
 
         for recent in glob.active_playlist["player_info"]["vodrecents"]:
             if stream_id == recent["stream_id"]:
@@ -511,8 +519,8 @@ class XStreamity_VodPlayer(
 
         glob.active_playlist["player_info"]["vodrecents"].insert(0, new_recent)
 
-        if len(glob.active_playlist["player_info"]["vodrecents"]) >= 20:
-            glob.active_playlist["player_info"]["vodrecents"].pop(0)
+        if len(glob.active_playlist["player_info"]["vodrecents"]) > 20:
+            glob.active_playlist["player_info"]["vodrecents"].pop()
 
         self.playlists_all = []
         if os.path.exists(playlists_json):

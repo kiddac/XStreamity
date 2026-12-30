@@ -2457,7 +2457,7 @@ class XStreamity_Vod_Categories(Screen):
 
         current_item = self["main_list"].getCurrent()
         if current_item:
-            current_index = self["main_list"].getIndex()
+            stream_id = str(current_item[4])
 
             if not os.path.exists(self.playlists_json):
                 self.playlists_all = []
@@ -2468,7 +2468,10 @@ class XStreamity_Vod_Categories(Screen):
                     except Exception:
                         os.remove(self.playlists_json)
 
-            del glob.active_playlist["player_info"]['vodrecents'][current_index]
+            glob.active_playlist["player_info"]["vodrecents"] = [
+                recent for recent in glob.active_playlist["player_info"].get("vodrecents", [])
+                if str(recent.get("stream_id", "")) != stream_id
+            ]
             self.hideVod()
 
             if self.playlists_all:
@@ -2480,7 +2483,10 @@ class XStreamity_Vod_Categories(Screen):
             with open(self.playlists_json, "w") as f:
                 json.dump(self.playlists_all, f, indent=4)
 
-            del self.list2[current_index]
+            self.list2 = [channel for channel in self.list2 if str(channel[2]) != stream_id]
+            glob.originalChannelList2 = [
+                channel for channel in glob.originalChannelList2 if str(channel[2]) != stream_id
+            ]
 
             self.buildLists()
 

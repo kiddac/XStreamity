@@ -593,13 +593,24 @@ class XStreamity_StreamPlayer(
         if glob.adultChannel:
             return
 
-        name = glob.originalChannelList2[glob.currentchannellistindex][1]
-        stream_id = glob.originalChannelList2[glob.currentchannellistindex][2]
-        stream_icon = glob.originalChannelList2[glob.currentchannellistindex][3]
-        epg_channel_id = glob.originalChannelList2[glob.currentchannellistindex][4]
-        added = glob.originalChannelList2[glob.currentchannellistindex][5]
-        category_id = glob.originalChannelList2[glob.currentchannellistindex][6]
-        custom_sid = glob.originalChannelList2[glob.currentchannellistindex][7]
+        try:
+            stream_id = glob.currentchannellist[glob.currentchannellistindex][4]
+            channel = next(
+                (item for item in glob.originalChannelList2 if str(item[2]) == str(stream_id)),
+                None
+            )
+        except (IndexError, TypeError):
+            return
+
+        if not channel:
+            return
+
+        name = channel[1]
+        stream_icon = channel[3]
+        epg_channel_id = channel[4]
+        added = channel[5]
+        category_id = channel[6]
+        custom_sid = channel[7]
 
         # Remove existing entry if stream_id matches
         recent_entries = glob.active_playlist["player_info"]["liverecents"]
@@ -617,7 +628,7 @@ class XStreamity_StreamPlayer(
 
         recent_entries.insert(0, new_recent)
 
-        if len(recent_entries) >= 20:
+        if len(recent_entries) > 20:
             recent_entries.pop()
 
         self.playlists_all = []
