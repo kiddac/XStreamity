@@ -3,7 +3,7 @@
 
 description="
 What is new:
-Fixed an issue with recently watched saving the wrong stream if sorting and hiding had been applied
+Attempt to make download manager more memory efficient
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity

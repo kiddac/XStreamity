@@ -140,6 +140,7 @@ class Task(object):
         self.cmdline = None
         self.task_progress_changed = None
         self.output_line = ""
+        self.output_error_reported = False
         job.addTask(self)
         self.container = None
 
@@ -210,14 +211,25 @@ class Task(object):
         pass
 
     def processStdout(self, data):
-        self.processOutput(data)
+        self.processOutputSafely(data)
 
     def processStderr(self, data):
-        self.processOutput(data)
+        self.processOutputSafely(data)
+
+    def processOutputSafely(self, data):
+        try:
+            self.processOutput(data)
+        except Exception as ex:
+            if not self.output_error_reported:
+                self.output_error_reported = True
+                print("[Task %s] output processing failed: %s" % (self.name, ex))
 
     def processOutput(self, data):
         if pythonVer == 3:
-            data = str(data)
+            if isinstance(data, bytes):
+                data = data.decode("utf-8", "replace")
+            else:
+                data = str(data)
         self.output_line += data
         while True:
             i = self.output_line.find('\n')
@@ -225,6 +237,10 @@ class Task(object):
                 break
             self.processOutputLine(self.output_line[:i + 1])
             self.output_line = self.output_line[i + 1:]
+        # Some commands emit long progress streams without newline delimiters.
+        # Keep the generic task buffer bounded in that case.
+        if len(self.output_line) > 4096:
+            self.output_line = self.output_line[-4096:]
 
     def processOutputLine(self, line):
         print("[Task %s]" % self.name, line[:-1])

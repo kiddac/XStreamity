@@ -45,7 +45,7 @@ from enigma import eServiceReference
 
 # Local application/library-specific imports
 from . import _
-from .plugin import skin_directory, downloads_json, cfg, pythonVer
+from .plugin import skin_directory, downloads_json, cfg
 from .xStaticText import StaticText
 from .Task import job_manager as JobManager
 from .Task import Task, Job
@@ -153,40 +153,45 @@ class downloadTask(Task):
         self.progress = 0
         self.lastprogress = 0
         self.firstrun = True
-        self.starttime = time.time()
+        self.last_ui_update = time.time()
+        self.progress_tail = ""
 
     def processOutput(self, data):
-        if pythonVer == 3:
-            data = str(data)
         try:
-            if data.find("%") != -1:
-                tmpvalue = re.findall(r'(\d+?%)', data)[-1].rstrip("%")
-                self.progress = int(float(tmpvalue))
+            if isinstance(data, bytes):
+                data = data.decode("utf-8", "replace")
+            elif not isinstance(data, str):
+                data = str(data)
 
-                if self.firstrun:
-                    self.firstrun = False
-                    if ui:
-                        self.toolbox.updatescreen()
+            matches = re.findall(r'(\d+)%', data)
+            if not matches:
+                # A callback may split the digits from the percent sign.
+                progress_data = self.progress_tail + data
+                matches = re.findall(r'(\d+)%', progress_data)
+            self.progress_tail = data[-32:]
+            if not matches:
+                return
 
-                elif self.progress == 100:
-                    self.lastprogress = int(self.progress)
-                    if ui:
-                        self.toolbox.updatescreen()
+            # Ignore stale or unrelated percentages in stderr output so the
+            # displayed progress only moves forward during a download.
+            progress = max(0, min(int(matches[-1]), 100))
+            if progress < self.lastprogress:
+                return
+            self.progress = progress
+            changed = progress != self.lastprogress
+            self.lastprogress = progress
+            now = time.time()
 
-                elif int(self.progress) != int(self.lastprogress):
-                    self.lastprogress = int(self.progress)
-
-                    elapsed_time = time.time() - self.starttime
-                    if ui and elapsed_time > 2:
-                        self.starttime = time.time()
-                        self.toolbox.updatescreen()
-
-                else:
-                    Task.processOutput(self, data)
-
+            # Render the initial value immediately, then throttle redraws to
+            # at most once per second, except that completion is shown at once.
+            if ui and (self.firstrun or (changed and now - self.last_ui_update >= 1) or progress == 100):
+                self.toolbox.updatescreen()
+                self.last_ui_update = now
+            self.firstrun = False
         except Exception as errormsg:
-            print("Error processOutput: " + str(errormsg))
-            Task.processOutput(self, data)
+            # Never feed download progress chunks into Task.output_line: wget
+            # can emit an unbounded stream without newline delimiters.
+            print("Error processing download progress: " + str(errormsg))
 
     def processOutputLine(self, line):
         pass
