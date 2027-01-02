@@ -2891,6 +2891,7 @@ class XStreamity_Vod_Categories(Screen):
 
         title = self["main_list"].getCurrent()[0]
         stream_url = self["main_list"].getCurrent()[3]
+        cover_url = self.tmdbresults.get("cover_big") or self["main_list"].getCurrent()[5] or ""
         description = str(self.tmdbresults.get("description", ""))
         duration = int(self.tmdbresults.get("originalduration", 0))
         timestamp = ""
@@ -2910,7 +2911,7 @@ class XStreamity_Vod_Categories(Screen):
         exists = any(video[2] == stream_url for video in downloads_all if len(video) > 2)
 
         if not exists:
-            downloads_all.append([_("Movie"), title, stream_url, "Not Started", 0, 0, description, duration, channel, timestamp])
+            downloads_all.append([_("Movie"), title, stream_url, "Not Started", 0, 0, description, duration, channel, timestamp, cover_url])
             try:
                 with open(downloads_json, "w") as f:
                     json.dump(downloads_all, f, indent=4)

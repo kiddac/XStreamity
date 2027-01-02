@@ -31,6 +31,7 @@
 	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/XStreamity/skins/fhd/common/divider.png" position="center,808" size="1620,4" alphatest="blend" zPosition="1"/>
 	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/XStreamity/skins/fhd/common/divider.png" position="center,868" size="1620,4" alphatest="blend" zPosition="1"/>
 	<widget source="diskspace" render="Label" position="120,960" size="1680,60" font="xstreamityregular;24" foregroundColor="#ffffff" backgroundColor="#000000" valign="center" halign="right" transparent="1" noWrap="1" zPosition="2"/>
+	<widget source="download_speed" render="Label" position="120,960" size="600,60" font="xstreamityregular;24" foregroundColor="#ffffff" backgroundColor="#000000" valign="center" halign="left" transparent="1" noWrap="1" zPosition="3"/>
 	<ePixmap pixmap="/usr/lib/enigma2/python/Plugins/Extensions/XStreamity/skins/fhd/common/button-bg.png" position="0,1020" size="1920,60" alphatest="blend" zPosition="1"/>
 	
 	<widget source="key_red" render="Pixmap" pixmap="/usr/lib/enigma2/python/Plugins/Extensions/XStreamity/skins/fhd/common/key_red.png" position="30,1031" size="38,38" alphatest="blend" zPosition="2"/>

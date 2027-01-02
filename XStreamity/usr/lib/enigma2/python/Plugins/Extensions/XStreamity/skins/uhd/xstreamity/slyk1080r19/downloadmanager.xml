@@ -48,4 +48,5 @@
 	<widget source="key_yellow" render="Label" position="1268,1255" size="436,59" font="slykregular;52" foregroundColor="#5ea1e3" backgroundColor="#1c4475" valign="center" transparent="1" zPosition="2"/>
 	<!-- <eLabel text="Press SELECT" position="203,1323" size="576,64" font="slykregular;52" foregroundColor="#5ea1e3" backgroundColor="#1c4475" valign="top" halign="left" transparent="1" zPosition="1"/> -->
 	<widget source="diskspace" render="Label" position="1280,1323" size="1080,59" font="slykregular;32" foregroundColor="#ffffff" backgroundColor="#1c4475" valign="center" halign="right" transparent="1" noWrap="1" zPosition="2"/>
+	<widget source="download_speed" render="Label" position="200,1323" size="800,59" font="slykregular;32" foregroundColor="#ffffff" backgroundColor="#1c4475" valign="center" halign="left" transparent="1" noWrap="1" zPosition="3"/>
 </screen>

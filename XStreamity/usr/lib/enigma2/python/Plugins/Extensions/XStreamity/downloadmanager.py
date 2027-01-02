@@ -61,6 +61,7 @@ temp2 = _("In progress")
 temp3 = _("Waiting")
 temp4 = _("Error")
 temp5 = _("Downloaded")
+temp6 = _("File Deleted")
 
 
 def convert_size(size_bytes):
@@ -124,13 +125,13 @@ def detect_video_extension(file_path):
 
 
 class downloadJob(Job):
-    def __init__(self, toolbox, cmdline, filename, filmtitle):
+    def __init__(self, toolbox, cmdline, filename, filmtitle, cover_url=""):
         Job.__init__(self, filmtitle)
         self.cmdline = cmdline
         self.filename = filename
         self.toolbox = toolbox
         self.retrycount = 0
-        downloadTask(self, cmdline, filename, filmtitle)
+        downloadTask(self, cmdline, filename, filmtitle, cover_url)
 
     def retry(self):
         assert self.status == self.FAILED
@@ -142,51 +143,109 @@ class downloadJob(Job):
 
 # downloadtask code borrowed from old video plugins
 class downloadTask(Task):
-    def __init__(self, job, cmdline, filename, filmtitle):
+    def __init__(self, job, cmdline, filename, filmtitle, cover_url=""):
         Task.__init__(self, job, filmtitle)
         self.toolbox = job.toolbox
         self.setCmdline(cmdline)
         self.filename = filename
         self.filmtitle = filmtitle
+        self.cover_url = cover_url
         self.error = None
         self.lasterrormsg = None
         self.progress = 0
         self.lastprogress = 0
         self.firstrun = True
         self.last_ui_update = time.time()
+        self.last_ui_progress = None
         self.progress_tail = ""
+        self.last_speed_sample_time = self.last_ui_update
+        self.last_speed_sample_bytes = 0
+        self.download_speed = 0
+
+    def prepare(self):
+        # Start sampling when wget actually starts, not when the job is queued.
+        self.progress = 0
+        self.lastprogress = 0
+        self.firstrun = True
+        self.last_ui_progress = None
+        self.progress_tail = ""
+        self.last_ui_update = time.time()
+        self.last_speed_sample_time = self.last_ui_update
+        try:
+            self.last_speed_sample_bytes = os.path.getsize(self.filename)
+        except OSError:
+            self.last_speed_sample_bytes = 0
+        self.download_speed = 0
+        if ui:
+            try:
+                self.setDownloadSpeedText(_("Speed:") + " --")
+                self.toolbox.updatescreen()
+            except Exception as e:
+                # A screen update must not prevent the queued download starting.
+                print("Error updating download screen: " + str(e))
+
+    def updateDownloadSpeed(self):
+        now = time.time()
+        elapsed = now - self.last_speed_sample_time
+        if elapsed < 1:
+            return
+
+        try:
+            current_bytes = os.path.getsize(self.filename)
+        except OSError:
+            current_bytes = self.last_speed_sample_bytes
+
+        bytes_per_second = max(0, current_bytes - self.last_speed_sample_bytes) / elapsed
+        self.download_speed = bytes_per_second
+        self.last_speed_sample_bytes = current_bytes
+        self.last_speed_sample_time = now
+
+        if ui:
+            if bytes_per_second >= 1024 * 1024:
+                speed_text = "%.2f MB/s" % (bytes_per_second / (1024 * 1024))
+            elif bytes_per_second >= 1024:
+                speed_text = "%.1f KB/s" % (bytes_per_second / 1024)
+            else:
+                speed_text = "%.0f B/s" % bytes_per_second
+            self.setDownloadSpeedText(_("Speed:") + " " + speed_text)
+
+    def setDownloadSpeedText(self, text):
+        try:
+            self.toolbox["download_speed"].setText(text)
+        except KeyError:
+            # Older/HD/UHD skins may not define the optional speed label.
+            pass
 
     def processOutput(self, data):
         try:
+            self.updateDownloadSpeed()
             if isinstance(data, bytes):
                 data = data.decode("utf-8", "replace")
             elif not isinstance(data, str):
                 data = str(data)
 
-            matches = re.findall(r'(\d+)%', data)
-            if not matches:
-                # A callback may split the digits from the percent sign.
-                progress_data = self.progress_tail + data
-                matches = re.findall(r'(\d+)%', progress_data)
-            self.progress_tail = data[-32:]
+            # Only retain digits that could be part of an unfinished percentage.
+            # Always prepend them, even if the new chunk already contains a %.
+            progress_data = self.progress_tail + data
+            matches = re.findall(r'([0-9]+)%', progress_data)
+            tail = re.search(r'[0-9]+\Z', progress_data)
+            self.progress_tail = tail.group(0)[-32:] if tail else ""
             if not matches:
                 return
 
-            # Ignore stale or unrelated percentages in stderr output so the
-            # displayed progress only moves forward during a download.
+            # Keep the original behaviour when wget restarts at a lower value.
             progress = max(0, min(int(matches[-1]), 100))
-            if progress < self.lastprogress:
-                return
             self.progress = progress
-            changed = progress != self.lastprogress
             self.lastprogress = progress
             now = time.time()
 
-            # Render the initial value immediately, then throttle redraws to
-            # at most once per second, except that completion is shown at once.
-            if ui and (self.firstrun or (changed and now - self.last_ui_update >= 1) or progress == 100):
+            # Display the first and final percentage immediately. Otherwise
+            # redraw at most every two seconds, even if progress changes slowly.
+            changed = progress != self.last_ui_progress
+            if ui and (self.firstrun or (changed and (now - self.last_ui_update >= 2 or progress == 100))):
                 self.toolbox.updatescreen()
                 self.last_ui_update = now
+                self.last_ui_progress = progress
             self.firstrun = False
         except Exception as errormsg:
             # Never feed download progress chunks into Task.output_line: wget
@@ -199,9 +258,11 @@ class downloadTask(Task):
     def afterRun(self):
         if self.getProgress() == 100 or self.progress == 100:
             try:
-                self.toolbox.download_finished(self.filename, self.filmtitle)
+                self.toolbox.download_finished(self.filename, self.filmtitle, self.cover_url)
             except Exception as e:
                 print(e)
+        if ui:
+            self.setDownloadSpeedText(_("Speed:") + " --")
 
 
 class XStreamity_DownloadManager(Screen):
@@ -239,6 +300,7 @@ class XStreamity_DownloadManager(Screen):
         self["key_yellow"] = StaticText()
 
         self["diskspace"] = StaticText()
+        self["download_speed"] = StaticText(_("Speed:") + " --")
 
         self["xstreamity_actions"] = ActionMap(["XStreamityActions"], {
             "red": self.keyCancel,
@@ -272,7 +334,7 @@ class XStreamity_DownloadManager(Screen):
         self.diskspace()
         self.getDownloadSize()
         self.checkactivedownloads()
-        self.stopDownloads()
+        self.reattachDownloads()
 
     def readJsonFile(self):
         if debugs:
@@ -416,79 +478,60 @@ class XStreamity_DownloadManager(Screen):
 
                     if video[4] < 0:
                         video[4] = 0
+
+                    # A partially restored file can be resumed manually.
+                    if video[3] == "File Deleted":
+                        video[3] = "Not Started"
                 else:
                     video[3] = "Downloaded"
 
                 if video[3] == "Downloaded":
                     video[4] = 100
+            elif video[3] in ("Downloaded", "File Deleted"):
+                video[3] = "File Deleted"
+                video[4] = 0
+            elif video[3] in ("In progress", "Waiting"):
+                video[4] = 0
 
         self.buildList()
         self.saveJson()
 
-    def stopDownloads(self):
+    def getDownloadJobs(self):
+        # Task.py's getPendingJobs() omits the waiting jobs while an active
+        # job exists. Read both parts of the actual FIFO queue without changing it.
+        jobs = []
+        if JobManager.active_job is not None:
+            jobs.append(JobManager.active_job)
+        jobs.extend(JobManager.active_jobs)
+        return [job for job in jobs if isinstance(job, downloadJob)]
+
+    def reattachDownloads(self):
         if debugs:
-            print("*** stopDownloads ***")
-        for job in JobManager.getPendingJobs():
-            if "XStreamity" in job.cmdline:
-                if job.status == job.NOT_STARTED:
-                    JobManager.active_jobs.remove(job)
+            print("*** reattachDownloads ***")
 
-                elif job.status == job.IN_PROGRESS:
-                    job.cancel()
+        jobs = self.getDownloadJobs()
+        pending_titles = set(str(job.name) for job in jobs)
+        for job in jobs:
+            # Rebind active AND waiting jobs to the newly opened screen.
+            # Do not cancel, remove, restart or enqueue anything on re-entry.
+            job.toolbox = self
+            job.onFail = self.fail
+            for task in job.tasks:
+                if isinstance(task, downloadTask):
+                    task.toolbox = self
+                    if job.status == job.IN_PROGRESS:
+                        task.last_ui_update = time.time()
 
-        self.resumeDownloads()
-
-    def resumeDownloads(self):
-        if debugs:
-            print("*** resumeDownloads ***")
+        # After a receiver/plugin restart, stale JSON states are not real jobs.
+        # Make them manually resumable with wget -c instead of auto-starting.
         for video in self.downloads_all:
-            filmtitle = str(video[1])
-            url = str(video[2])
-            state = str(video[3])
-            try:
-                extension = str(os.path.splitext(video[2])[-1])
-            except Exception as e:
-                print(e)
-                extension = ""
-
-            filename = str(filmtitle) + str(extension)
-            shortpath = str(cfg.downloadlocation.value)
-            path = os.path.join(cfg.downloadlocation.value, filename)
-
-            parsed_uri = urlparse(url)
-            video_domain = parsed_uri.hostname
-
-            if state == "In progress" or state == "Waiting":
-                if self.session.nav.getCurrentlyPlayingServiceReference():
-                    playingstream = self.session.nav.getCurrentlyPlayingServiceReference().toString()
-
-                    if video_domain and str(video_domain) in playingstream:
-                        if self.session.nav.getCurrentlyPlayingServiceReference():
-                            self.session.nav.stopService()
-
-                cmd = "wget -U '%s' -c '%s' -O '%s%s'" % (
-                    cfg.useragent.value,
-                    url,
-                    shortpath,
-                    filename
-                )
-
-                if "https" in str(url):
-                    cmd = "wget --no-check-certificate -U '%s' -c '%s' -O '%s%s'" % (
-                        cfg.useragent.value,
-                        url,
-                        shortpath,
-                        filename
-                    )
-
-                try:
-                    JobManager.AddJob(downloadJob(self, cmd, path, filmtitle), onFail=self.fail)
-                except Exception as e:
-                    print(e)
-
-                break
+            if video[3] in ("In progress", "Waiting") and str(video[1]) not in pending_titles:
+                video[3] = "Not Started"
 
         self.updatescreen()
+        self.sortlist()
+        self.buildList()
+        self.saveJson()
 
     def fail(self, job=None, task=None, problems=None):
         if debugs:
@@ -523,29 +566,40 @@ class XStreamity_DownloadManager(Screen):
     def sortlist(self):
         if debugs:
             print("*** sortlist ***")
-        order = {"In progress": 0, "Waiting": 1, "Not Started": 2, "Error": 3, "Downloaded": 4}
+        order = {"In progress": 0, "Waiting": 1, "Not Started": 2, "Error": 3, "Downloaded": 4, "File Deleted": 5}
         self.downloads_all.sort(key=lambda x: order[x[3]])
 
     def getprogress(self):
         if debugs:
             print("*** getprogress ***")
-        jobs = JobManager.getPendingJobs()
-        if len(jobs) >= 1:
-            for job in jobs:
-                if "XStreamity" in job.cmdline:
-                    jobname = str(job.name)
-                    for video in self.downloads_all:
-                        title = str(video[1])
-                        if title == jobname:
-                            if job.status == job.NOT_STARTED:
-                                video[3] = "Waiting"
+        jobs = self.getDownloadJobs()
+        state_changed = False
+        list_changed = False
+        for job in jobs:
+            jobname = str(job.name)
+            for video in self.downloads_all:
+                if str(video[1]) == jobname:
+                    state = video[3]
+                    if job.status == job.NOT_STARTED:
+                        state = "Waiting"
+                    elif job.status == job.IN_PROGRESS:
+                        state = "In progress"
+                    if state != video[3]:
+                        video[3] = state
+                        state_changed = True
+                        list_changed = True
 
-                            elif job.status == job.IN_PROGRESS:
-                                video[3] = "In progress"
+                    # Keep the original wget/job percentage for live downloads.
+                    progress = job.progress
+                    if video[4] != progress:
+                        video[4] = progress
+                        list_changed = True
+                    break
 
-                            video[4] = job.progress
-                            self.buildList()
-                            break
+        if list_changed:
+            self.buildList()
+        if state_changed:
+            self.saveJson()
 
     def saveJson(self):
         if debugs:
@@ -560,7 +614,7 @@ class XStreamity_DownloadManager(Screen):
             if self["downloadlist"].getCurrent()[3] == _("In progress") or self["downloadlist"].getCurrent()[3] == _("Waiting"):
                 self["key_green"].setText(_("Cancel"))
                 self["key_yellow"].setText("")
-            elif self["downloadlist"].getCurrent()[3] == _("Not Started"):
+            elif self["downloadlist"].getCurrent()[3] in (_("Not Started"), _("File Deleted")):
                 self["key_green"].setText(_("Download"))
                 self["key_yellow"].setText(_("Remove"))
             elif self["downloadlist"].getCurrent()[3] == _("Error") or self["downloadlist"].getCurrent()[3] == _("Downloaded"):
@@ -624,7 +678,7 @@ class XStreamity_DownloadManager(Screen):
             parsed_uri = urlparse(self.url)
             video_domain = parsed_uri.hostname
 
-            if self["downloadlist"].getCurrent()[3] == _("Not Started"):
+            if self["downloadlist"].getCurrent()[3] in (_("Not Started"), _("File Deleted")):
 
                 if self.session.nav.getCurrentlyPlayingServiceReference():
                     playingstream = self.session.nav.getCurrentlyPlayingServiceReference().toString()
@@ -640,7 +694,9 @@ class XStreamity_DownloadManager(Screen):
                     cmd = "wget --no-check-certificate -U 'Enigma2 - XStreamity Plugin' -c '%s' -O '%s%s'" % (self.url, self.shortpath, filename)
 
                 try:
-                    JobManager.AddJob(downloadJob(self, cmd, self.path, self.filmtitle), onFail=self.fail)
+                    selected_index = self["downloadlist"].getIndex()
+                    cover_url = self.downloads_all[selected_index][10] if len(self.downloads_all[selected_index]) > 10 else ""
+                    JobManager.AddJob(downloadJob(self, cmd, self.path, self.filmtitle, cover_url), onFail=self.fail)
                 except Exception as e:
                     print(e)
 
@@ -676,7 +732,7 @@ class XStreamity_DownloadManager(Screen):
                 self.buildList()
                 self.saveJson()
 
-        jobs = JobManager.getPendingJobs()
+        jobs = self.getDownloadJobs()
 
         for job in jobs:
             jobname = str(job.name)
@@ -687,6 +743,9 @@ class XStreamity_DownloadManager(Screen):
 
                 elif job.status == job.IN_PROGRESS:
                     job.cancel()
+                break
+
+        self.updatescreen()
 
     def delete(self):
         if debugs:
@@ -733,7 +792,7 @@ class XStreamity_DownloadManager(Screen):
         if debugs:
             print("*** delete_all ***")
         self.downloads_all[:] = [
-            entry for entry in self.downloads_all if entry[3] != "Downloaded"
+            entry for entry in self.downloads_all if entry[3] not in ("Downloaded", "File Deleted")
         ]
 
         self.sortlist()
@@ -782,7 +841,7 @@ class XStreamity_DownloadManager(Screen):
 
         return
 
-    def download_finished(self, filename, filmtitle):
+    def download_finished(self, filename, filmtitle, cover_url=""):
         if debugs:
             print("*** downloaded_finished ***")
 
@@ -863,7 +922,47 @@ class XStreamity_DownloadManager(Screen):
             filmdate
         )
 
+        if cover_url:
+            self.saveCoverImage(cover_url, os.path.splitext(filename)[0] + ".jpg")
+
         self.saveJson()
+
+    def saveCoverImage(self, cover_url, cover_path):
+        if not cover_url or os.path.exists(cover_path):
+            return
+
+        temp_path = cover_path + ".tmp"
+        response = None
+        try:
+            response = requests.get(cover_url, headers=hdr, timeout=20, verify=False, stream=True)
+            response.raise_for_status()
+
+            image_written = False
+            with open(temp_path, "wb") as cover_file:
+                for chunk in response.iter_content(chunk_size=65536):
+                    if chunk:
+                        cover_file.write(chunk)
+                        image_written = True
+
+            if image_written:
+                if os.path.exists(cover_path):
+                    os.remove(cover_path)
+                os.rename(temp_path, cover_path)
+            elif os.path.exists(temp_path):
+                os.remove(temp_path)
+        except Exception as e:
+            print("Error saving VOD cover image: " + str(e))
+            try:
+                if os.path.exists(temp_path):
+                    os.remove(temp_path)
+            except Exception:
+                pass
+        finally:
+            if response is not None:
+                try:
+                    response.close()
+                except Exception:
+                    pass
 
     def buildListEntry(self, dtype, title, url, state, progress, length, description, duration, channel, date):
         progresspercent = str(progress) + "%"

@@ -3,7 +3,10 @@
 
 description="
 What is new:
-Attempt to make download manager more memory efficient
+Download manager amends.
+Cover art added to download folder
+Approx download speed added to skins
+New status of File deleted added.
 "
 
 PLUGINPATH=/usr/lib/enigma2/python/Plugins/Extensions/XStreamity
